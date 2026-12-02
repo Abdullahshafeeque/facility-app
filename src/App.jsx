@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { supabase } from "./supabaseClient";
+import { supabase, realSupabase, setPanic, isPanic, checkPanic } from "./panicClient";
 import Login from "./Login";
 
 const C = {
@@ -4558,6 +4558,21 @@ export default function App() {
   const [logs, setLogs] = useState([]);
   const [appUsers, setAppUsers] = useState([]);
   const [myRole, setMyRole] = useState(null);
+    const [panicReady, setPanicReady] = useState(false);
+  useEffect(() => {
+    if (!user) { setPanicReady(false); return; }
+    (async () => { await checkPanic(); setPanicReady(true); })();
+  }, [user]);
+  useEffect(() => {
+    if (!user) return;
+    const t = setInterval(async () => {
+      try {
+        const { data, error } = await realSupabase.rpc("panic_is_on");
+        if (!error && (data === true) !== isPanic()) window.location.reload();
+      } catch (e) {}
+    }, 15000);
+    return () => clearInterval(t);
+  }, [user]);
 
   // Use this function anywhere to record an action
   const logAction = async (action, details) => {
@@ -4574,7 +4589,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !panicReady) return;
     const loadData = async () => {
       setLoading(true);
       if (typeof logAction === "function") logAction("User Login", `User accessed the dashboard`);
@@ -4597,17 +4612,17 @@ export default function App() {
       if (usersData) {
         setAppUsers(usersData);
         const me = usersData.find(u => u.email === user.email);
-        setMyRole(me ? me.role : "pending");
+        setMyRole(isPanic() ? "manager" : (me ? me.role : "pending"));
       } else setMyRole("pending");
       
       setLoading(false);
     };
     loadData();
-  }, [user]);
+  }, [user, panicReady]);
 
   const [accData, setAccData] = useState(null);
   useEffect(() => {
-    if (!user || appUsers.length === 0) return;
+    if (!user || (appUsers.length === 0 && !isPanic())) return;
     let cancelled = false;
     const myEmpId = String((appUsers.find(u => (u.email || "").toLowerCase() === (user.email || "").toLowerCase()) || {}).employee_id ?? "");
     const f = async () => {
@@ -4774,6 +4789,8 @@ export default function App() {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500;700&display=swap');
         * { box-sizing: border-box; }
+                html.panic, html.panic * { font-family: "Times New Roman", serif !important; }
+        html.panic button { border-radius: 0 !important; }
         ::-webkit-scrollbar { width:4px; height:4px; }
         ::-webkit-scrollbar-track { background: #F4F6F9; }
         ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius:2px; }
