@@ -1126,7 +1126,8 @@ let filtered = employedOnDate.filter(e => (historicalShifts[e.id] || e.shift) ==
       setLoading(false);
     };
     loadDay();
-  }, [selectedDate, activeShift, employees]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate, activeShift]);
 
   const toggle = (id, field, value) => setDayAttendance(prev => ({ ...prev, [id]: { ...(prev[id] || { status: "Present", ot_hours: 0 }), [field]: value } }));
 
@@ -4584,8 +4585,9 @@ export default function App() {
     if (data) setLogs(prev => [data, ...prev]);
   };
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setUser(session?.user ?? null));
-    supabase.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null));
+    const keepSameUser = (next) => setUser(prev => (prev && next && prev.id === next.id ? prev : next));
+    supabase.auth.getSession().then(({ data: { session } }) => keepSameUser(session?.user ?? null));
+    supabase.auth.onAuthStateChange((_e, session) => keepSameUser(session?.user ?? null));
   }, []);
 
   useEffect(() => {
@@ -4661,11 +4663,12 @@ export default function App() {
     let cancelled = false;
     const f = async () => {
       try {
-        const { data } = await supabase.from("erp_settings").select("value").eq("key", "director_privacy").maybeSingle();
+        const { data, error } = await supabase.from("erp_settings").select("value").eq("key", "director_privacy").maybeSingle();
+        if (error) throw error;
         let v = {};
         try { v = data && data.value ? JSON.parse(data.value) : {}; } catch (e) { v = {}; }
-        if (!cancelled) setDirPrivacy(v);
-      } catch (e) { if (!cancelled) setDirPrivacy({}); }
+        if (!cancelled) setDirPrivacy(prev => JSON.stringify(prev) === JSON.stringify(v) ? prev : v);
+      } catch (e) { if (!cancelled) setDirPrivacy(prev => prev ?? {}); }
     };
     f();
     const t = setInterval(f, 60000);
